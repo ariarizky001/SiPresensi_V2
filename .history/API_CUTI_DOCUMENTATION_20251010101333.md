@@ -1,0 +1,488 @@
+# API Cuti (Leave Request) Documentation
+
+## Base URL
+```
+https://your-domain.com/api/cuti
+```
+
+## Authentication
+All endpoints require authentication using Bearer token in the Authorization header:
+```
+Authorization: Bearer {your_token}
+```
+
+---
+
+## 📋 **1. GET /api/cuti** - Get All Leave Requests
+
+### Description
+Mengambil daftar semua permohonan cuti pengguna yang sedang login. **Hanya menampilkan data cuti milik user yang sedang login.**
+
+### Request Parameters
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `status` | string | No | Filter berdasarkan status: `pending`, `disetujui`, `ditolak` |
+| `start_date` | date (Y-m-d) | No | Filter mulai dari tanggal pengajuan |
+| `end_date` | date (Y-m-d) | No | Filter sampai tanggal pengajuan |
+| `per_page` | integer | No | Jumlah data per halaman (default: 10) |
+| `page` | integer | No | Nomor halaman (default: 1) |
+
+### Example Request
+```http
+GET /api/cuti?status=pending&start_date=2024-01-01&end_date=2024-12-31&per_page=20
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Data cuti berhasil diambil",
+    "data": {
+        "cuti": [
+            {
+                "id": 1,
+                "jenis_pengajuan": "Izin",
+                "tanggal_pengajuan": "2024-01-15",
+                "tanggal_mulai": "2024-01-20",
+                "tanggal_selesai": "2024-01-22",
+                "jumlah_hari": 3,
+                "keterangan": "Izin untuk keperluan keluarga",
+                "status": "pending",
+                "status_label": "Menunggu Persetujuan",
+                "alasan_penolakan": null,
+                "bukti_file": "https://your-domain.com/storage/cuti/cuti_1234567890_1.pdf",
+                "created_at": "2024-01-15 10:30:00",
+                "updated_at": "2024-01-15 10:30:00"
+            }
+        ],
+        "pagination": {
+            "current_page": 1,
+            "last_page": 5,
+            "per_page": 20,
+            "total": 100,
+            "from": 1,
+            "to": 20
+        }
+    }
+}
+```
+
+---
+
+## 📜 **2. GET /api/cuti/history** - Get Leave History with Summary
+
+### Description
+Mengambil riwayat permohonan cuti pengguna yang sedang login beserta ringkasan statistik. **Hanya menampilkan data cuti milik user yang sedang login.**
+
+### Request Parameters
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `status` | string | No | Filter berdasarkan status: `pending`, `disetujui`, `ditolak` |
+| `year` | integer | No | Filter berdasarkan tahun pengajuan (contoh: 2024) |
+| `month` | integer | No | Filter berdasarkan bulan pengajuan (1-12) |
+| `start_date` | date (Y-m-d) | No | Filter mulai dari tanggal pengajuan |
+| `end_date` | date (Y-m-d) | No | Filter sampai tanggal pengajuan |
+| `per_page` | integer | No | Jumlah data per halaman (default: 15) |
+| `page` | integer | No | Nomor halaman (default: 1) |
+
+### Example Request
+```http
+GET /api/cuti/history?year=2024&status=disetujui&per_page=20
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Riwayat cuti berhasil diambil",
+    "data": {
+        "history": [
+            {
+                "id": 1,
+                "jenis_pengajuan": "Izin",
+                "tanggal_pengajuan": "2024-01-15",
+                "tanggal_mulai": "2024-01-20",
+                "tanggal_selesai": "2024-01-22",
+                "jumlah_hari": 3,
+                "keterangan": "Izin untuk keperluan keluarga",
+                "status": "disetujui",
+                "status_label": "Disetujui",
+                "alasan_penolakan": null,
+                "bukti_file": "https://your-domain.com/storage/cuti/cuti_1234567890_1.pdf",
+                "created_at": "2024-01-15 10:30:00",
+                "updated_at": "2024-01-16 14:20:00"
+            }
+        ],
+        "summary": {
+            "total_requests": 15,
+            "pending_requests": 3,
+            "approved_requests": 10,
+            "rejected_requests": 2,
+            "total_days_approved": 25
+        },
+        "pagination": {
+            "current_page": 1,
+            "last_page": 3,
+            "per_page": 15,
+            "total": 45,
+            "from": 1,
+            "to": 15
+        }
+    }
+}
+```
+
+---
+
+## 📄 **3. GET /api/cuti/{id}** - Get Specific Leave Request
+
+### Description
+Mengambil detail permohonan cuti berdasarkan ID. **Hanya menampilkan data cuti milik user yang sedang login.**
+
+### URL Parameters
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `id` | integer | Yes | ID permohonan cuti (harus milik user yang login) |
+
+### Example Request
+```http
+GET /api/cuti/1
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Detail cuti berhasil diambil",
+    "data": {
+        "id": 1,
+        "jenis_pengajuan": "Izin",
+        "tanggal_pengajuan": "2024-01-15",
+        "tanggal_mulai": "2024-01-20",
+        "tanggal_selesai": "2024-01-22",
+        "jumlah_hari": 3,
+        "keterangan": "Izin untuk keperluan keluarga",
+        "status": "pending",
+        "status_label": "Menunggu Persetujuan",
+        "alasan_penolakan": null,
+        "bukti_file": "https://your-domain.com/storage/cuti/cuti_1234567890_1.pdf",
+        "created_at": "2024-01-15 10:30:00",
+        "updated_at": "2024-01-15 10:30:00",
+        "user": {
+            "id": 1,
+            "name": "John Doe",
+            "email": "john@example.com"
+        }
+    }
+}
+```
+
+---
+
+## ➕ **4. POST /api/cuti** - Create New Leave Request
+
+### Description
+Membuat permohonan cuti baru.
+
+### Request Body (Form Data)
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `jenis_pengajuan` | string | Yes | Jenis cuti: `Izin`, `Sakit`, `Cuti Tahunan`, `Cuti Melahirkan`, `Cuti Khusus` |
+| `tanggal_mulai` | date (Y-m-d) | Yes | Tanggal mulai cuti (tidak boleh sebelum hari ini) |
+| `tanggal_selesai` | date (Y-m-d) | Yes | Tanggal selesai cuti (tidak boleh sebelum tanggal mulai) |
+| `keterangan` | string | Yes | Keterangan/alasan cuti (maksimal 500 karakter) |
+| `bukti_file` | file | No | File bukti pendukung (PDF, JPG, JPEG, PNG, maksimal 2MB) |
+
+### Example Request
+```http
+POST /api/cuti
+Content-Type: multipart/form-data
+
+jenis_pengajuan=Izin
+tanggal_mulai=2024-01-20
+tanggal_selesai=2024-01-22
+keterangan=Izin untuk keperluan keluarga
+bukti_file=[FILE]
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Permohonan cuti berhasil dibuat",
+    "data": {
+        "id": 1,
+        "jenis_pengajuan": "Izin",
+        "tanggal_pengajuan": "2024-01-15",
+        "tanggal_mulai": "2024-01-20",
+        "tanggal_selesai": "2024-01-22",
+        "jumlah_hari": 3,
+        "keterangan": "Izin untuk keperluan keluarga",
+        "status": "pending",
+        "status_label": "Menunggu Persetujuan",
+        "bukti_file": "https://your-domain.com/storage/cuti/cuti_1234567890_1.pdf",
+        "created_at": "2024-01-15 10:30:00"
+    }
+}
+```
+
+---
+
+## ✏️ **5. PUT /api/cuti/{id}** - Update Leave Request
+
+### Description
+Mengupdate permohonan cuti (hanya jika status masih "pending").
+
+### URL Parameters
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `id` | integer | Yes | ID permohonan cuti |
+
+### Request Body (Form Data)
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `jenis_pengajuan` | string | No | Jenis cuti: `Izin`, `Sakit`, `Cuti Tahunan`, `Cuti Melahirkan`, `Cuti Khusus` |
+| `tanggal_mulai` | date (Y-m-d) | No | Tanggal mulai cuti |
+| `tanggal_selesai` | date (Y-m-d) | No | Tanggal selesai cuti |
+| `keterangan` | string | No | Keterangan/alasan cuti |
+| `bukti_file` | file | No | File bukti pendukung baru |
+
+### Example Request
+```http
+PUT /api/cuti/1
+Content-Type: multipart/form-data
+
+jenis_pengajuan=Sakit
+tanggal_mulai=2024-01-21
+tanggal_selesai=2024-01-23
+keterangan=Sakit demam
+bukti_file=[NEW_FILE]
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Permohonan cuti berhasil diperbarui",
+    "data": {
+        "id": 1,
+        "jenis_pengajuan": "Sakit",
+        "tanggal_pengajuan": "2024-01-15",
+        "tanggal_mulai": "2024-01-21",
+        "tanggal_selesai": "2024-01-23",
+        "jumlah_hari": 3,
+        "keterangan": "Sakit demam",
+        "status": "pending",
+        "status_label": "Menunggu Persetujuan",
+        "bukti_file": "https://your-domain.com/storage/cuti/cuti_1234567890_1.pdf",
+        "updated_at": "2024-01-16 14:20:00"
+    }
+}
+```
+
+---
+
+## 🗑️ **5. DELETE /api/cuti/{id}** - Delete Leave Request
+
+### Description
+Menghapus permohonan cuti (hanya jika status masih "pending").
+
+### URL Parameters
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `id` | integer | Yes | ID permohonan cuti |
+
+### Example Request
+```http
+DELETE /api/cuti/1
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Permohonan cuti berhasil dihapus",
+    "data": null
+}
+```
+
+---
+
+## 📊 **6. GET /api/cuti/statistics** - Get Leave Statistics
+
+### Description
+Mengambil statistik permohonan cuti pengguna.
+
+### Example Request
+```http
+GET /api/cuti/statistics
+```
+
+### Response
+```json
+{
+    "success": true,
+    "message": "Statistik cuti berhasil diambil",
+    "data": {
+        "total": 15,
+        "pending": 3,
+        "disetujui": 10,
+        "ditolak": 2,
+        "total_hari_cuti": 25
+    }
+}
+```
+
+---
+
+## 📝 **Status Values**
+
+| Status | Label | Description |
+|--------|-------|-------------|
+| `pending` | Menunggu Persetujuan | Permohonan sedang menunggu persetujuan admin |
+| `disetujui` | Disetujui | Permohonan telah disetujui |
+| `ditolak` | Ditolak | Permohonan ditolak |
+
+---
+
+## 📋 **Jenis Pengajuan Values**
+
+| Value | Description |
+|-------|-------------|
+| `Izin` | Izin untuk keperluan pribadi |
+| `Sakit` | Cuti sakit |
+| `Cuti Tahunan` | Cuti tahunan |
+| `Cuti Melahirkan` | Cuti melahirkan |
+| `Cuti Khusus` | Cuti khusus lainnya |
+
+---
+
+## ⚠️ **Error Responses**
+
+### 401 Unauthorized
+```json
+{
+    "success": false,
+    "message": "Unauthorized",
+    "data": null
+}
+```
+
+### 404 Not Found
+```json
+{
+    "success": false,
+    "message": "Data cuti tidak ditemukan",
+    "data": null
+}
+```
+
+### 422 Validation Error
+```json
+{
+    "success": false,
+    "message": "Validasi gagal",
+    "data": {
+        "errors": {
+            "tanggal_mulai": ["Tanggal mulai wajib diisi"],
+            "keterangan": ["Keterangan maksimal 500 karakter"]
+        }
+    }
+}
+```
+
+### 500 Server Error
+```json
+{
+    "success": false,
+    "message": "Terjadi kesalahan: [error message]",
+    "data": null
+}
+```
+
+---
+
+## 🔧 **Implementation Notes for Mobile**
+
+### 1. Authentication
+- Gunakan token yang didapat dari login API
+- Simpan token di secure storage (Keychain/Keystore)
+- Refresh token jika expired
+
+### 2. File Upload
+- Untuk upload file bukti, gunakan multipart/form-data
+- Validasi file size dan type di client sebelum upload
+- Tampilkan progress indicator saat upload
+
+### 3. Date Format
+- Selalu gunakan format Y-m-d untuk tanggal
+- Validasi tanggal di client sebelum kirim ke server
+
+### 4. Error Handling
+- Handle semua response code dengan proper error message
+- Tampilkan user-friendly error messages
+- Implement retry mechanism untuk network errors
+
+### 5. Offline Support
+- Cache data cuti untuk offline viewing
+- Queue requests saat offline dan sync saat online
+
+### 6. UI/UX Recommendations
+- Tampilkan loading indicator saat request
+- Implement pull-to-refresh untuk list
+- Gunakan pagination untuk list yang panjang
+- Tampilkan status dengan color coding
+- Implement search/filter functionality
+
+---
+
+## 📱 **Mobile Implementation Example (Flutter/Dart)**
+
+```dart
+// Example API call
+Future<Map<String, dynamic>> createLeaveRequest({
+  required String jenisPengajuan,
+  required DateTime tanggalMulai,
+  required DateTime tanggalSelesai,
+  required String keterangan,
+  File? buktiFile,
+}) async {
+  var request = http.MultipartRequest(
+    'POST',
+    Uri.parse('$baseUrl/api/cuti'),
+  );
+  
+  // Add headers
+  request.headers['Authorization'] = 'Bearer $token';
+  
+  // Add fields
+  request.fields['jenis_pengajuan'] = jenisPengajuan;
+  request.fields['tanggal_mulai'] = tanggalMulai.toIso8601String().split('T')[0];
+  request.fields['tanggal_selesai'] = tanggalSelesai.toIso8601String().split('T')[0];
+  request.fields['keterangan'] = keterangan;
+  
+  // Add file if exists
+  if (buktiFile != null) {
+    request.files.add(await http.MultipartFile.fromPath('bukti_file', buktiFile.path));
+  }
+  
+  var response = await request.send();
+  var responseBody = await response.stream.bytesToString();
+  
+  return json.decode(responseBody);
+}
+```
+
+---
+
+## 🔗 **Related Endpoints**
+
+- **Login**: `POST /api/login`
+- **Profile**: `GET /api/me`
+- **Absensi**: `GET /api/absensi/history`
+- **Izin**: `GET /api/izin/`
+
+---
+
+**Last Updated**: January 2024
+**Version**: 1.0

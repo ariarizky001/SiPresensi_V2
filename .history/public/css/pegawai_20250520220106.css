@@ -1,0 +1,16 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AdminLTE - @yield('title')</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    {{-- Tambahkan link CSS AdminLTE --}}
+    <link rel="stylesheet" href="{{ asset('lte/plugins/fontawesome-free/css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('lte/dist/css/adminlte.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/custom-admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/pegawai.css') }}">
+    @stack('styles')
+</head>
+<body class="hold-transition sidebar-mini">
+// ... existing code ...

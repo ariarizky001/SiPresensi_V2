@@ -1,0 +1,308 @@
+{{-- resources/views/admin/absensi.blade.php --}}
+@extends('layouts.app')
+
+@section('content')
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            @if(session('success'))
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    {{ session('success') }}
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+            @endif
+
+            @if(session('error'))
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    {{ session('error') }}
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+            @endif
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h3 class="card-title mb-0">Data Absensi</h3>
+                        <div class="d-flex align-items-center">
+                            <button class="btn btn-outline-primary btn-sm mr-2" type="button" data-toggle="collapse" data-target="#filterCollapse" aria-expanded="false" aria-controls="filterCollapse">
+                                <i class="fas fa-filter"></i> Filter
+                            </button>
+                            @if(request()->hasAny(['employee_id', 'unit_kerja_id', 'tanggal_mulai', 'tanggal_selesai', 'status']))
+                                <a href="{{ route('admin.absensi') }}" class="btn btn-outline-secondary btn-sm">
+                                    <i class="fas fa-times"></i> Reset
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filter Form -->
+                <div class="collapse {{ request()->hasAny(['employee_id', 'unit_kerja_id', 'tanggal_mulai', 'tanggal_selesai', 'status']) ? 'show' : '' }}" id="filterCollapse">
+                    <div class="card-body border-top">
+                        <form action="{{ route('admin.absensi') }}" method="GET" id="filterForm">
+                            <div class="row">
+                                <!-- Filter Pegawai -->
+                                <div class="col-md-3 mb-3">
+                                    <label for="employee_id" class="form-label">Pilih Pegawai</label>
+                                    <select class="form-control select2" name="employee_id" id="employee_id">
+                                        <option value="">Semua Pegawai</option>
+                                        @foreach($employees as $employee)
+                                            <option value="{{ $employee->id }}" {{ request('employee_id') == $employee->id ? 'selected' : '' }}>
+                                                {{ $employee->nama }} - {{ $employee->nik }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <!-- Filter Unit Kerja -->
+                                <div class="col-md-3 mb-3">
+                                    <label for="unit_kerja_id" class="form-label">Unit Kerja</label>
+                                    <select class="form-control select2" name="unit_kerja_id" id="unit_kerja_id">
+                                        <option value="">Semua Unit Kerja</option>
+                                        @foreach($unitKerjas as $unitKerja)
+                                            <option value="{{ $unitKerja->id }}" {{ request('unit_kerja_id') == $unitKerja->id ? 'selected' : '' }}>
+                                                {{ $unitKerja->nama_unit }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <!-- Filter Status -->
+                                <div class="col-md-2 mb-3">
+                                    <label for="status" class="form-label">Status</label>
+                                    <select class="form-control" name="status" id="status">
+                                        <option value="">Semua Status</option>
+                                        @foreach($statusOptions as $key => $label)
+                                            <option value="{{ $key }}" {{ request('status') == $key ? 'selected' : '' }}>
+                                                {{ $label }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <!-- Filter Tanggal Mulai -->
+                                <div class="col-md-2 mb-3">
+                                    <label for="tanggal_mulai" class="form-label">Tanggal Mulai</label>
+                                    <input type="date" class="form-control" name="tanggal_mulai" id="tanggal_mulai" value="{{ request('tanggal_mulai') }}">
+                                </div>
+
+                                <!-- Filter Tanggal Selesai -->
+                                <div class="col-md-2 mb-3">
+                                    <label for="tanggal_selesai" class="form-label">Tanggal Selesai</label>
+                                    <input type="date" class="form-control" name="tanggal_selesai" id="tanggal_selesai" value="{{ request('tanggal_selesai') }}">
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-search"></i> Cari
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" onclick="resetFilter()">
+                                        <i class="fas fa-undo"></i> Reset
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                <div class="card-body">
+                    @if(request('employee_id') && $employees->find(request('employee_id')))
+                        <div class="alert alert-info alert-dismissible fade show mb-3" role="alert">
+                            Menampilkan data absensi untuk: <strong>{{ $employees->find(request('employee_id'))->nama }}</strong>
+                            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                    @endif
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="absensiTable">
+                            <thead>
+                                <tr>
+                                    <th>No</th>
+                                    <th>Nama</th>
+                                    <th>Tanggal</th>
+                                    <th>Jam Masuk</th>
+                                    <th>Jam Pulang</th>
+                                    <th>Status</th>
+                                    <th>Jadwal Masuk</th>
+                                    <th width="200px">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if($absensi->isEmpty())
+                                    <tr>
+                                        <td colspan="8" class="text-center py-5">
+                                            <div class="empty-state">
+                                                <i class="fas fa-calendar-times fa-3x text-muted mb-3"></i>
+                                                <h5>Data Tidak Ditemukan</h5>
+                                                @if(request('employee_id') && $employees->find(request('employee_id')))
+                                                    <p class="text-muted">Tidak ada data absensi untuk pegawai {{ $employees->find(request('employee_id'))->nama }}</p>
+                                                @else
+                                                    <p class="text-muted">Tidak ada data absensi yang tersedia</p>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @else
+                                    @foreach($absensi as $index => $item)
+                                    <tr>
+                                        <td>{{ $index + 1 }}</td>
+                                        <td>{{ optional($item->user)->name }}</td>
+                                    <td>{{ $item->tanggal->format('Y-m-d') }}</td>
+                                    <td>{{ $item->jam_masuk ? $item->jam_masuk->format('H:i:s') : '-' }}</td>
+                                    <td>{{ $item->jam_pulang ? $item->jam_pulang->format('H:i:s') : '-' }}</td>
+                                        <td>
+                                            <span class="badge badge-{{ $item->status == 'hadir' ? 'success' : ($item->status == 'terlambat' ? 'warning' : ($item->status == 'izin' ? 'info' : 'danger')) }}">
+                                                {{ ucfirst($item->status) }}
+                                            </span>
+                                            @if($item->keterangan)
+                                                <i class="fas fa-info-circle ml-1" data-toggle="tooltip" title="{{ $item->keterangan }}"></i>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if($item->jamkerja)
+                                                {{ $item->jamkerja->jam_masuk }}
+                                                @if($item->jamkerja->toleransi)
+                                                    <span class="text-muted">(+{{ $item->jamkerja->toleransi }} menit)</span>
+                                                @endif
+                                            @else
+                                                <span class="text-muted">Tidak ada jadwal</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            <div class="btn-group">
+                                        <a href="{{ route('admin.absensi.detail', $item->id) }}" class="btn btn-info btn-sm">
+                                                    <i class="fas fa-eye"></i>
+                                        </a>
+                                                <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#editStatusModal{{ $item->id }}">
+                                                    <i class="fas fa-edit"></i>
+                                                </button>
+                                                <form action="{{ route('admin.absensi.destroy', $item->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus data ini?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-danger btn-sm">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    @endforeach
+                                                        @endif
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if($absensi->isNotEmpty())
+                        <div class="mt-3">
+                            {{ $absensi->appends(request()->except('page'))->links() }}
+                        </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@push('styles')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/@ttskch/select2-bootstrap4-theme@x.x.x/dist/select2-bootstrap4.min.css" rel="stylesheet" />
+<style>
+    .table-responsive {
+        overflow-x: auto;
+    }
+    .modal-body img {
+        cursor: pointer;
+    }
+    .modal-body img:hover {
+        opacity: 0.9;
+    }
+    .btn-group {
+        display: flex;
+        gap: 5px;
+    }
+    .badge {
+        padding: 8px 12px;
+        font-size: 0.9em;
+    }
+    .tooltip {
+        font-size: 0.9em;
+    }
+    .select2-container .select2-selection--single {
+        height: 38px !important;
+        border-color: #ced4da;
+    }
+    .select2-container--bootstrap4 .select2-selection--single {
+        padding-top: 5px;
+        padding-bottom: 5px;
+    }
+    .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
+        line-height: 26px;
+        padding-left: 12px;
+        color: #495057;
+    }
+    .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow {
+        height: 36px;
+        width: 30px;
+    }
+    .select2-container--bootstrap4 .select2-selection {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    .input-group > .select2-container {
+        width: auto !important;
+        flex: 1 1 auto;
+    }
+    .input-group > .select2-container .select2-selection--single {
+        height: 38px !important;
+        line-height: 38px !important;
+    }
+    .input-group-append .btn {
+        border-radius: 0;
+    }
+    .input-group-append .btn:last-child {
+        border-top-right-radius: 0.25rem;
+        border-bottom-right-radius: 0.25rem;
+    }
+    .empty-state {
+        text-align: center;
+        padding: 2rem;
+    }
+    .empty-state i {
+        display: block;
+        margin-bottom: 1rem;
+        color: #6c757d;
+    }
+</style>
+@endpush
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+$(document).ready(function() {
+    // Initialize tooltips
+    $('[data-toggle="tooltip"]').tooltip();
+
+    // Initialize Select2
+    $('.select2').select2({
+        theme: 'bootstrap4',
+        placeholder: 'Pilih Pegawai',
+        allowClear: true,
+        width: '100%',
+        dropdownParent: $('#employeeFilterForm')
+    });
+
+    // Auto-submit form when selecting an employee
+    $('#employee_id').change(function() {
+        $('#employeeFilterForm').submit();
+    });
+});
+</script>
+@endpush
+@endsection

@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class sesiController extends Controller
+{
+    function index()
+    {
+        return view('auth.login');
+    }
+
+    function login(Request $request){
+
+        $request->validate([
+            'email'=> 'required',
+            'password'=> 'required'
+
+        ],[
+            'email.required'=> 'Email wajib diisi',
+            'password.required'=> 'Password wajib diisi',
+        ]);
+
+        $infologin=[
+            'email'=> $request-> email,
+            'passwrd'=> $request-> password,
+        ];
+    }
+}

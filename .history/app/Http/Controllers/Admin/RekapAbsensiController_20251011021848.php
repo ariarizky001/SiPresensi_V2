@@ -1,0 +1,267 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Absensi;
+use App\Models\Pegawai;
+use App\Models\User;
+use App\Models\UnitKerja;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Maatwebsite\Excel\Facades\Excel;
+use App\Exports\RekapAbsensiExport;
+
+class RekapAbsensiController extends Controller
+{
+    /**
+     * Tampilkan halaman rekap absensi
+     */
+    public function index(Request $request)
+    {
+        // Data untuk filter dropdown
+        $employees = Pegawai::orderBy('nama')->get();
+        $unitKerjas = UnitKerja::aktif()->orderBy('nama_unit')->get();
+
+        // Status options
+        $statusOptions = [
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'alpha' => 'Alpha',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'cuti' => 'Cuti'
+        ];
+
+        // Default periode (bulan ini)
+        $defaultStart = Carbon::now()->startOfMonth()->format('Y-m-d');
+        $defaultEnd = Carbon::now()->endOfMonth()->format('Y-m-d');
+
+        return view('admin.rekap-absensi.index', compact(
+            'employees',
+            'unitKerjas',
+            'statusOptions',
+            'defaultStart',
+            'defaultEnd'
+        ));
+    }
+
+    /**
+     * Generate rekap data berdasarkan filter
+     */
+    public function generateRekap(Request $request)
+    {
+        $request->validate([
+            'tanggal_mulai' => 'required|date',
+            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+            'employee_id' => 'nullable|exists:pegawais,id',
+            'unit_kerja_id' => 'nullable|exists:unit_kerjas,id',
+            'status' => 'nullable|in:hadir,terlambat,alpha,izin,sakit,cuti',
+            'format' => 'required|in:pdf,excel'
+        ]);
+
+        // Query dasar dengan eager loading
+        $query = Absensi::with(['user', 'user.pegawai', 'user.pegawai.unitKerja'])
+            ->whereBetween('tanggal', [$request->tanggal_mulai, $request->tanggal_selesai])
+            ->orderBy('tanggal', 'desc')
+            ->orderBy('jam_masuk', 'desc');
+
+        // Filter berdasarkan pegawai
+        if ($request->filled('employee_id')) {
+            $pegawai = Pegawai::find($request->employee_id);
+            if ($pegawai) {
+                $user = User::where('username', $pegawai->nik)->first();
+                if ($user) {
+                    $query->where('user_id', $user->id);
+                } else {
+                    $query->where('user_id', 0); // Tidak akan ada hasil
+                }
+            }
+        }
+
+        // Filter berdasarkan unit kerja
+        if ($request->filled('unit_kerja_id')) {
+            $unitKerja = UnitKerja::find($request->unit_kerja_id);
+            if ($unitKerja) {
+                $pegawaiIds = Pegawai::where('kode_unit', $unitKerja->kode_unit)->pluck('nik');
+                $userIds = User::whereIn('username', $pegawaiIds)->pluck('id');
+                $query->whereIn('user_id', $userIds);
+            }
+        }
+
+        // Filter berdasarkan status
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        // Ambil data
+        $absensiData = $query->get();
+
+        // Tambahkan jam kerja untuk setiap item
+        $absensiData->each(function ($item) {
+            $item->jamkerja = $item->jamkerja();
+        });
+
+        // Data untuk header laporan
+        $reportData = [
+            'data' => $absensiData,
+            'periode' => [
+                'mulai' => Carbon::parse($request->tanggal_mulai)->format('d F Y'),
+                'selesai' => Carbon::parse($request->tanggal_selesai)->format('d F Y'),
+                'mulai_raw' => $request->tanggal_mulai,
+                'selesai_raw' => $request->tanggal_selesai
+            ],
+            'filter' => [
+                'pegawai' => $request->filled('employee_id') ? Pegawai::find($request->employee_id) : null,
+                'unit_kerja' => $request->filled('unit_kerja_id') ? UnitKerja::find($request->unit_kerja_id) : null,
+                'status' => $request->status
+            ],
+            'summary' => $this->calculateSummary($absensiData)
+        ];
+        // Generate berdasarkan format
+        if ($request->format === 'pdf') {
+            return $this->generatePDF($reportData);
+        } elseif ($request->format === 'excel') {
+            return $this->generateExcel($reportData);
+        } else {
+            return response()->json([
+                'error' => 'Format tidak valid. Pilih pdf atau excel.'
+            ], 400);
+        }
+    }
+
+    /**
+     * Generate PDF report
+     */
+    public function generatePDF($reportData)
+    {
+        $pdf = Pdf::loadView('admin.rekap-absensi.pdf', $reportData);
+        $pdf->setPaper('A4', 'landscape');
+
+        $filename = 'Rekap_Absensi_' . $reportData['periode']['mulai_raw'] . '_sampai_' . $reportData['periode']['selesai_raw'] . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Generate Excel report
+     */
+    public function generateExcel($reportData)
+    {
+        $filename = 'Rekap_Absensi_' . $reportData['periode']['mulai_raw'] . '_sampai_' . $reportData['periode']['selesai_raw'] . '.xlsx';
+
+        return Excel::download(new RekapAbsensiExport($reportData), $filename);
+    }
+
+    /**
+     * Hitung summary data
+     */
+    public function calculateSummary($data)
+    {
+        $summary = [
+            'total_records' => $data->count(),
+            'hadir' => $data->where('status', 'hadir')->count(),
+            'terlambat' => $data->where('status', 'terlambat')->count(),
+            'alpha' => $data->where('status', 'alpha')->count(),
+            'izin' => $data->where('status', 'izin')->count(),
+            'sakit' => $data->where('status', 'sakit')->count(),
+            'cuti' => $data->where('status', 'cuti')->count(),
+            'total_pegawai' => $data->pluck('user_id')->unique()->count(),
+            'total_unit_kerja' => $data->pluck('user.pegawai.kode_unit')->unique()->filter()->count()
+        ];
+
+        // Hitung total menit terlambat
+        $totalLateMinutes = 0;
+        foreach ($data->where('status', 'terlambat') as $record) {
+            if ($record->jam_masuk && $record->jamkerja) {
+                $jamMasukJadwal = Carbon::parse($record->tanggal->format('Y-m-d') . ' ' . $record->jamkerja->jam_masuk);
+                $jamMasukAktual = Carbon::parse($record->tanggal->format('Y-m-d') . ' ' . $record->jam_masuk->format('H:i:s'));
+                $totalLateMinutes += $jamMasukAktual->diffInMinutes($jamMasukJadwal);
+            }
+        }
+        $summary['total_late_minutes'] = $totalLateMinutes;
+
+        return $summary;
+    }
+
+    /**
+     * Preview rekap data (tanpa download)
+     */
+    public function preview(Request $request)
+    {
+        $request->validate([
+            'tanggal_mulai' => 'required|date',
+            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+            'employee_id' => 'nullable|exists:pegawais,id',
+            'unit_kerja_id' => 'nullable|exists:unit_kerjas,id',
+            'status' => 'nullable|in:hadir,terlambat,alpha,izin,sakit,cuti'
+        ]);
+
+        // Query dasar dengan eager loading
+        $query = Absensi::with(['user', 'user.pegawai', 'user.pegawai.unitKerja'])
+            ->whereBetween('tanggal', [$request->tanggal_mulai, $request->tanggal_selesai])
+            ->orderBy('tanggal', 'desc')
+            ->orderBy('jam_masuk', 'desc');
+
+        // Filter berdasarkan pegawai
+        if ($request->filled('employee_id')) {
+            $pegawai = Pegawai::find($request->employee_id);
+            if ($pegawai) {
+                $user = User::where('username', $pegawai->nik)->first();
+                if ($user) {
+                    $query->where('user_id', $user->id);
+                } else {
+                    $query->where('user_id', 0);
+                }
+            }
+        }
+
+        // Filter berdasarkan unit kerja
+        if ($request->filled('unit_kerja_id')) {
+            $unitKerja = UnitKerja::find($request->unit_kerja_id);
+            if ($unitKerja) {
+                $pegawaiIds = Pegawai::where('kode_unit', $unitKerja->kode_unit)->pluck('nik');
+                $userIds = User::whereIn('username', $pegawaiIds)->pluck('id');
+                $query->whereIn('user_id', $userIds);
+            }
+        }
+
+        // Filter berdasarkan status
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        // Ambil data dengan pagination
+        $absensiData = $query->paginate(20);
+
+        // Tambahkan jam kerja untuk setiap item
+        $absensiData->each(function ($item) {
+            $item->jamkerja = $item->jamkerja();
+        });
+
+        // Data untuk filter dropdown
+        $employees = Pegawai::orderBy('nama')->get();
+        $unitKerjas = UnitKerja::aktif()->orderBy('nama_unit')->get();
+
+        $statusOptions = [
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'alpha' => 'Alpha',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'cuti' => 'Cuti'
+        ];
+
+        $summary = $this->calculateSummary($absensiData->getCollection());
+
+        return view('admin.rekap-absensi.preview', compact(
+            'absensiData',
+            'employees',
+            'unitKerjas',
+            'statusOptions',
+            'summary'
+        ));
+    }
+}

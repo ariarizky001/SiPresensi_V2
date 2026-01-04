@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class sesiController extends Controller
+{
+    function index()
+    {}
+}
